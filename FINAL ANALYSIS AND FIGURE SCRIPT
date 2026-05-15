@@ -1,0 +1,905 @@
+# =============================================================================
+# PSY 422 DISSERTATION — FINAL ANALYSIS AND FIGURE SCRIPT (N = 390)
+# Title: The Role of Psychological Safety in Whistleblowing Intentions
+# Among University of Malawi Students
+# Author: Adams Maotcha (BA-PSY-26-22)
+# Supervisor: Mr. Charles Godwin Zimba
+# =============================================================================
+# HOW TO USE THIS SCRIPT
+# 1. Place this script and Cleaned_data.xlsx in the same folder.
+# 2. Open RStudio and set the working directory to that folder:
+#    Session > Set Working Directory > Choose Directory.
+# 3. Run the entire script (Ctrl+A, then Ctrl+Enter) to reproduce all results.
+# 4. All figures will be saved as high-resolution PNGs in the working folder.
+# =============================================================================
+
+# =============================================================================
+# STEP 1: PACKAGES
+# =============================================================================
+
+# Uncomment and run the next line ONCE if packages are not yet installed:
+# install.packages(c("readxl","psych","dplyr","ggplot2","corrplot",
+#                    "tidyr","scales","nortest"))
+
+library(readxl)
+library(psych)
+library(dplyr)
+library(ggplot2)
+library(corrplot)
+library(tidyr)
+library(scales)
+library(nortest)
+
+# =============================================================================
+# STEP 2: LOAD AND CLEAN DATA
+# =============================================================================
+
+# Read Excel file (must be in the same folder as this script)
+df_raw <- read_excel("Cleaned_data.xlsx")
+cat("Rows in raw file:", nrow(df_raw), "\n")
+
+# Keep only valid age categories (removes 8 blank rows at bottom)
+df_raw <- df_raw %>%
+  filter(AGE %in% c("18-21", "22-25", "26-30", "31+"))
+
+cat("N after removing blank rows:", nrow(df_raw), "\n")  # Target: 390
+
+# Rename columns to short, clean names
+df <- df_raw %>%
+  rename(
+    YEAR   = `YEAR OF STUDY`,
+    SCHOOL = `SCHOOL .STUDY`,
+    PS1    = `If I make a mistake at university, it is not held against me`,
+    PS2    = `B2. Members of my class can bring up problems and tough issues affecting them for help.`,
+    PS3    = `B3. People at this university accept others asking for help`,
+    PS4    = `B4. No one at university would deliberately act to undermine my efforts`,
+    PS5    = `B5. It is safe to take a risk in the university setting`,
+    PS6    = 'It is easy for me to ask others for help at the university',
+    PS7    = "My unique skills and talents are valued",
+    WB1    = `groupjk1tk08//Plagiarismcopyingotherswork`,
+    WB2    = `groupjk1tk08//Cheatingduringexaminations`,
+    WB3    = `groupjk1tk08//Givingorreceivingbribes`,
+    WB4    = `groupjk1tk08//Misuseofuniversitysbystudentleaders`,
+    WB5    = `groupjk1tk08//Discriminationorharassmentofstudents`,
+    WB6    = `groupjk1tk08//Physicalviolenceorbullyingoncampus`,
+    WB7    = `groupjk1tk08//Unethicalconductinnistrativeprocesses`,
+    WB8    = `groupjk1tk08//Abuseofuniversityfacilitiesresources`,
+    AWARE  = `groupky3jf28//AreyouawareofanymisconductatUNIMA`,
+    USED   = `groupky3jf28//Haveyoueverusededthesemechanisms`
+  )
+
+# Define item vectors
+ps_items <- paste0("PS", 1:7)
+wb_items <- paste0("WB", 1:8)
+
+# Convert variables to numeric where needed
+df[ps_items] <- lapply(df[ps_items], function(x) as.numeric(as.character(x)))
+df[wb_items] <- lapply(df[wb_items], function(x) as.numeric(as.character(x)))
+df$GENDER    <- as.numeric(as.character(df$GENDER))
+df$YEAR      <- as.numeric(as.character(df$YEAR))
+
+# Compute composite scores
+df$PS_score <- rowMeans(df[ps_items], na.rm = TRUE)
+df$WB_score <- rowMeans(df[wb_items], na.rm = TRUE)
+
+# Final analytic sample: keep only complete composite scores
+df_clean <- df %>%
+  filter(!is.na(PS_score) & !is.na(WB_score))
+
+cat("Final analytic N:", nrow(df_clean), "\n")  # Expect 390
+
+# Add labelled variables
+df_clean <- df_clean %>%
+  mutate(
+    Gender_label = case_when(
+      GENDER == 1 ~ "Male",
+      GENDER == 2 ~ "Female",
+      TRUE        ~ NA_character_
+    ),
+    Year_label = factor(
+      YEAR,
+      levels = 1:5,
+      labels = c("1st Year","2nd Year","3rd Year","4th Year","5th Year")
+    ),
+    School_label = case_when(
+      SCHOOL == "Humanities& Social sciences"   ~ "Humanities & Social Sciences",
+      SCHOOL == "Natural and Applied science"   ~ "Natural & Applied Sciences",
+      SCHOOL == "Law Economics & Governance"    ~ "Law, Economics & Governance",
+      SCHOOL == "Education"                     ~ "Education",
+      SCHOOL == "Arts and Communications studies" ~ "Arts & Communication",
+      TRUE ~ as.character(SCHOOL)
+    )
+  )
+
+# =============================================================================
+# STEP 3: SHARED THEME AND COLOUR SETTINGS (FOR FIGURES)
+# =============================================================================
+
+# Main plotting theme (editable to match university style)
+dissertation_theme <- theme_minimal(base_size = 12, base_family = "Times New Roman") +
+  theme(
+    plot.background  = element_rect(fill = "white", colour = NA),
+    panel.background = element_rect(fill = "white", colour = NA),
+    panel.grid.major = element_line(colour = "grey90", linewidth = 0.4),
+    panel.grid.minor = element_blank(),
+    axis.line.x      = element_line(colour = "grey60", linewidth = 0.4),
+    axis.line.y      = element_line(colour = "grey60", linewidth = 0.4),
+    plot.title       = element_blank(),   # APA: no figure title inside plot
+    axis.title       = element_text(size = 11),
+    axis.text        = element_text(size = 10, colour = "grey30"),
+    legend.position  = "bottom",
+    legend.title     = element_blank()
+  )
+
+# Colour palette (can be changed if needed)
+ps_blue  <- "#1F77B4"   # Psychological safety
+wb_red   <- "#D62728"   # Whistleblowing intentions / negative
+bar_blue <- "#4C72B0"   # General bar colour
+
+# =============================================================================
+# STEP 4: DEMOGRAPHICS
+# =============================================================================
+
+cat("\n========== DEMOGRAPHICS (N = 390) ==========\n")
+
+cat("\nGender:\n")
+gen_tab <- table(df_clean$Gender_label, useNA = "ifany")
+print(gen_tab)
+cat("Percentages:\n")
+print(round(prop.table(gen_tab) * 100, 1))
+
+cat("\nAge Group:\n")
+age_tab <- table(df_clean$AGE, useNA = "ifany")
+print(age_tab)
+print(round(prop.table(age_tab) * 100, 1))
+
+cat("\nYear of Study:\n")
+yr_tab <- table(df_clean$Year_label, useNA = "ifany")
+print(yr_tab)
+print(round(prop.table(yr_tab) * 100, 1))
+
+cat("\nSchool:\n")
+sch_tab <- table(df_clean$School_label, useNA = "ifany")
+print(sch_tab)
+print(round(prop.table(sch_tab) * 100, 1))
+
+cat("\nAwareness of reporting mechanisms:\n")
+print(table(df_clean$AWARE))
+print(round(prop.table(table(df_clean$AWARE)) * 100, 1))
+
+cat("\nEver used reporting mechanisms:\n")
+print(table(df_clean$USED))
+print(round(prop.table(table(df_clean$USED)) * 100, 1))
+
+# =============================================================================
+# STEP 5: RELIABILITY (Cronbach's Alpha)
+# =============================================================================
+
+cat("\n========== RELIABILITY ==========\n")
+
+alpha_ps <- psych::alpha(df_clean[ps_items], check.keys = TRUE)
+alpha_wb <- psych::alpha(df_clean[wb_items], check.keys = TRUE)
+
+cat(sprintf("Psychological Safety (PS): alpha = %.3f\n", alpha_ps$total$raw_alpha))
+cat(sprintf("Whistleblowing Intentions (WB): alpha = %.3f\n", alpha_wb$total$raw_alpha))
+
+# =============================================================================
+# STEP 6: DESCRIPTIVE STATISTICS
+# =============================================================================
+
+cat("\n========== PS ITEM DESCRIPTIVES ==========\n")
+ps_labels <- c(
+  "PS1 – Mistakes not held against me",
+  "PS2 – Problems can be raised freely",
+  "PS3 – Others accept requests for help",
+  "PS4 – No one undermines my efforts",
+  "PS5 – It is safe to take risks",
+  "PS6 – Easy to ask others for help",
+  "PS7 – My skills and talents are valued"
+)
+
+for (i in 1:7) {
+  cat(sprintf(
+    "%-45s M = %.2f, SD = %.2f\n",
+    ps_labels[i],
+    mean(df_clean[[paste0("PS", i)]], na.rm = TRUE),
+    sd(df_clean[[paste0("PS", i)]], na.rm = TRUE)
+  ))
+}
+
+cat(sprintf(
+  "%-45s M = %.2f, SD = %.2f\n",
+  "OVERALL PS composite",
+  mean(df_clean$PS_score),
+  sd(df_clean$PS_score)
+))
+
+cat("\n========== WB ITEM DESCRIPTIVES (ranked) ==========\n")
+wb_labels <- c(
+  "Plagiarism",
+  "Exam Cheating",
+  "Bribery",
+  "SRC Fund Misuse",
+  "Discrimination/Harassment",
+  "Physical Violence/Bullying",
+  "Admin Corruption",
+  "Resource Abuse"
+)
+wb_means_vec <- sapply(1:8, function(i) mean(df_clean[[paste0("WB", i)]], na.rm = TRUE))
+wb_sds_vec   <- sapply(1:8, function(i) sd(df_clean[[paste0("WB", i)]],   na.rm = TRUE))
+wb_df_desc   <- data.frame(Item = wb_labels, M = wb_means_vec, SD = wb_sds_vec)
+wb_df_desc   <- wb_df_desc[order(-wb_df_desc$M), ]
+print(wb_df_desc, row.names = FALSE, digits = 2)
+cat(sprintf(
+  "OVERALL WB composite: M = %.2f, SD = %.2f\n",
+  mean(df_clean$WB_score),
+  sd(df_clean$WB_score)
+))
+
+# =============================================================================
+# STEP 7: NORMALITY TESTING
+# =============================================================================
+
+cat("\n========== SHAPIRO-WILK NORMALITY ==========\n")
+sw_ps <- shapiro.test(df_clean$PS_score)
+sw_wb <- shapiro.test(df_clean$WB_score)
+cat(sprintf("PS: W = %.4f, p = %.4f\n", sw_ps$statistic, sw_ps$p.value))
+cat(sprintf("WB: W = %.4f, p = %.4f\n", sw_wb$statistic, sw_wb$p.value))
+cat(paste0(
+  "Note: W values near 1.0 with N = ", nrow(df_clean),
+  " — SW is sensitive to trivial deviations at large N.\n",
+  "Inspect histograms (Figures 4.11–4.12) for practical normality.\n"
+))
+
+# =============================================================================
+# STEP 8: PRIMARY CORRELATION ANALYSIS (RQ3)
+# =============================================================================
+
+cat("\n========== PEARSON CORRELATION (RQ3) ==========\n")
+
+pearson  <- cor.test(df_clean$PS_score, df_clean$WB_score,
+                     method = "pearson",  alternative = "two.sided",
+                     conf.level = 0.95)
+spearman <- cor.test(df_clean$PS_score, df_clean$WB_score,
+                     method = "spearman", alternative = "two.sided")
+
+r    <- pearson$estimate
+p    <- pearson$p.value
+ci   <- pearson$conf.int
+t_s  <- pearson$statistic
+df_n <- pearson$parameter
+rs   <- spearman$estimate
+ps2  <- spearman$p.value
+
+cat(sprintf("\nPearson r(%d) = %.3f\n", df_n, r))
+cat(sprintf("t = %.3f, p = %.4f\n", t_s, p))
+cat(sprintf("95%% CI [%.3f, %.3f]\n", ci[1], ci[2]))
+cat(sprintf("Spearman rs = %.3f, p = %.4f\n", rs, ps2))
+
+cat("\nEffect size (Cohen, 1988):")
+cat(ifelse(
+  abs(r) < .10, " Negligible",
+  ifelse(abs(r) < .30, " Small",
+         ifelse(abs(r) < .50, " Moderate", " Large"))
+), "\n")
+
+cat("\nHypothesis Decision:\n")
+if (p < .05) {
+  cat("REJECT H0: Statistically significant relationship found.\n")
+} else {
+  cat("FAIL TO REJECT H0: No statistically significant relationship (p > .05).\n")
+  cat("Null hypothesis retained. H1 not supported.\n")
+}
+
+# Informational note for write‑up (not a change in decision)
+cat("\nNote for write-up:\n")
+cat("With N = 390, the Pearson correlation is close to zero but negative.\n")
+cat("Report the exact p-value and confidence interval, avoiding terms such as 'approaching significance'.\n")
+
+# =============================================================================
+# STEP 9: EXPLORATORY ANALYSES
+# =============================================================================
+
+cat("\n========== GENDER DIFFERENCES (t-tests) ==========\n")
+gender_sub <- df_clean %>%
+  filter(Gender_label %in% c("Male","Female"))
+t_ps <- t.test(PS_score ~ Gender_label, data = gender_sub)
+t_wb <- t.test(WB_score ~ Gender_label, data = gender_sub)
+
+male_sub   <- gender_sub %>% filter(Gender_label == "Male")
+female_sub <- gender_sub %>% filter(Gender_label == "Female")
+
+cat(sprintf(
+  "PS — Male: M=%.2f(SD=%.2f), Female: M=%.2f(SD=%.2f)\n",
+  mean(male_sub$PS_score),   sd(male_sub$PS_score),
+  mean(female_sub$PS_score), sd(female_sub$PS_score)
+))
+cat(sprintf(" t(%.1f) = %.3f, p = %.3f\n",
+            t_ps$parameter, t_ps$statistic, t_ps$p.value))
+
+cat(sprintf(
+  "WB — Male: M=%.2f(SD=%.2f), Female: M=%.2f(SD=%.2f)\n",
+  mean(male_sub$WB_score),   sd(male_sub$WB_score),
+  mean(female_sub$WB_score), sd(female_sub$WB_score)
+))
+cat(sprintf(" t(%.1f) = %.3f, p = %.3f\n",
+            t_wb$parameter, t_wb$statistic, t_wb$p.value))
+
+cat("\n========== YEAR OF STUDY ANOVA ==========\n")
+# Exclude 5th year (n=16) from ANOVA
+df_anova <- df_clean %>% filter(YEAR %in% 1:4)
+aov_ps <- aov(PS_score ~ Year_label, data = df_anova)
+aov_wb <- aov(WB_score ~ Year_label, data = df_anova)
+
+cat("Psychological Safety:\n")
+print(summary(aov_ps))
+cat("Whistleblowing Intentions:\n")
+print(summary(aov_wb))
+
+cat("Group means:\n")
+df_anova %>%
+  group_by(Year_label) %>%
+  summarise(
+    n    = n(),
+    PS_M = round(mean(PS_score), 2),
+    PS_SD= round(sd(PS_score),   2),
+    WB_M = round(mean(WB_score), 2),
+    WB_SD= round(sd(WB_score),   2)
+  ) %>%
+  print()
+
+cat("\n========== SCHOOL DESCRIPTIVES ==========\n")
+df_clean %>%
+  group_by(School_label) %>%
+  summarise(
+    n    = n(),
+    PS_M = round(mean(PS_score), 2),
+    PS_SD= round(sd(PS_score),   2),
+    WB_M = round(mean(WB_score), 2),
+    WB_SD= round(sd(WB_score),   2)
+  ) %>%
+  arrange(desc(PS_M)) %>%
+  print()
+
+# =============================================================================
+# STEP 10: FIGURES (ALL 14, SAVED AS PNG)
+# =============================================================================
+
+N <- nrow(df_clean)
+
+# To change figure size / DPI, adjust width, height, dpi in ggsave() calls.
+
+# ---------- Figure 4.1: Gender Distribution ----------
+gen_df <- data.frame(
+  Gender = c("Female","Male"),
+  n      = c(191, 199),
+  pct    = c(49.0, 51.0)
+)
+
+p1 <- ggplot(gen_df, aes(x = Gender, y = n, fill = Gender)) +
+  geom_col(width = 0.55, show.legend = FALSE) +
+  geom_text(
+    aes(label = paste0(n, "\n(", pct, "%)")),
+    vjust = -0.4, size = 3.5,
+    family = "Times New Roman", colour = "grey30"
+  ) +
+  scale_fill_manual(values = c("Female" = wb_red, "Male" = ps_blue)) +
+  scale_y_continuous(limits = c(0, 230), breaks = seq(0, 200, 50)) +
+  labs(x = "Gender", y = "Number of Participants") +
+  dissertation_theme
+
+ggsave("Figure_4_1_Gender_Distribution.png", p1,
+       width = 7, height = 5, dpi = 400, bg = "white")
+cat("Saved Figure 4.1\n")
+
+# ---------- Figure 4.2: Age Distribution ----------
+age_df <- data.frame(
+  Age = c("18-21","22-25","26-30","31+"),
+  n   = c(151, 170, 64, 5),
+  pct = c(38.7, 43.6, 16.4, 1.3)
+)
+
+age_df$Age <- factor(age_df$Age, levels = age_df$Age)
+
+p2 <- ggplot(age_df, aes(x = Age, y = n)) +
+  geom_col(fill = ps_blue, width = 0.55) +
+  geom_text(
+    aes(label = paste0(n, "\n(", pct, "%)")),
+    vjust = -0.4, size = 3.5,
+    family = "Times New Roman", colour = "grey30"
+  ) +
+  scale_y_continuous(limits = c(0, 195), breaks = seq(0, 175, 50)) +
+  labs(x = "Age Group", y = "Number of Participants") +
+  dissertation_theme
+
+ggsave("Figure_4_2_Age_Distribution.png", p2,
+       width = 7, height = 5, dpi = 400, bg = "white")
+cat("Saved Figure 4.2\n")
+
+# ---------- Figure 4.3: Year of Study ----------
+yr_df <- data.frame(
+  Year = c("1st Year","2nd Year","3rd Year","4th Year","5th Year"),
+  n    = c(72, 83, 87, 126, 16),
+  pct  = c(18.5, 21.3, 22.3, 32.3, 4.1)
+)
+
+yr_df$Year <- factor(yr_df$Year, levels = yr_df$Year)
+
+p3 <- ggplot(yr_df, aes(x = Year, y = n)) +
+  geom_col(fill = ps_blue, width = 0.55) +
+  geom_text(
+    aes(label = paste0(n, "\n(", pct, "%)")),
+    vjust = -0.4, size = 3.5,
+    family = "Times New Roman", colour = "grey30"
+  ) +
+  scale_y_continuous(limits = c(0, 145), breaks = seq(0, 125, 25)) +
+  labs(x = "Year of Study", y = "Number of Participants") +
+  dissertation_theme
+
+ggsave("Figure_4_3_Year_of_Study.png", p3,
+       width = 7, height = 5, dpi = 400, bg = "white")
+cat("Saved Figure 4.3\n")
+
+# ---------- Figure 4.4: School Distribution ----------
+sch_df <- data.frame(
+  School = c(
+    "Humanities & Social Sciences",
+    "Natural & Applied Sciences",
+    "Law, Economics & Governance",
+    "Education",
+    "Arts & Communication"
+  ),
+  n   = c(102, 82, 76, 68, 62),
+  pct = c(26.2, 21.0, 19.5, 17.4, 15.9)
+)
+
+sch_df$School <- factor(sch_df$School, levels = rev(sch_df$School))
+
+p4 <- ggplot(sch_df, aes(x = n, y = School)) +
+  geom_col(fill = bar_blue, width = 0.6) +
+  geom_text(
+    aes(label = paste0(n, " (", pct, "%)")),
+    hjust = -0.1, size = 3.5,
+    family = "Times New Roman", colour = "grey30"
+  ) +
+  scale_x_continuous(limits = c(0, 125), breaks = seq(0, 120, 30)) +
+  labs(x = "Number of Participants", y = NULL) +
+  dissertation_theme
+
+ggsave("Figure_4_4_School_Distribution.png", p4,
+       width = 8, height = 5, dpi = 400, bg = "white")
+cat("Saved Figure 4.4\n")
+
+# ---------- Figure 4.5: Awareness Pie ----------
+aw_df <- data.frame(
+  Status = c("Yes","No","Not Sure"),
+  n      = c(100, 232, 58)
+)
+
+aw_df$pct   <- round(aw_df$n / sum(aw_df$n) * 100, 1)
+aw_df$label <- paste0(aw_df$Status, "\n", aw_df$n, " (", aw_df$pct, "%)")
+aw_df$Status <- factor(aw_df$Status, levels = c("Yes","Not Sure","No"))
+
+p5 <- ggplot(aw_df, aes(x = "", y = n, fill = Status)) +
+  geom_col(width = 1, colour = "white", linewidth = 0.8) +
+  coord_polar("y", start = 0) +
+  geom_text(
+    aes(label = label),
+    position = position_stack(vjust = 0.5),
+    size = 4, fontface = "bold",
+    colour = "white", family = "Times New Roman"
+  ) +
+  scale_fill_manual(values = c("Yes" = ps_blue,
+                               "Not Sure" = "grey70",
+                               "No" = wb_red)) +
+  theme_void() +
+  theme(
+    legend.position  = "none",
+    plot.background  = element_rect(fill = "white", colour = NA)
+  )
+
+ggsave("Figure_4_5_Awareness_Pie.png", p5,
+       width = 6, height = 6, dpi = 400, bg = "white")
+cat("Saved Figure 4.5\n")
+
+# ---------- Figure 4.6: Ever Used Pie ----------
+us_df <- data.frame(
+  Status = c("Yes","No","Not Sure"),
+  n      = c(29, 285, 76)
+)
+
+us_df$pct   <- round(us_df$n / sum(us_df$n) * 100, 1)
+us_df$label <- paste0(us_df$Status, "\n", us_df$n, " (", us_df$pct, "%)")
+us_df$Status <- factor(us_df$Status, levels = c("Yes","Not Sure","No"))
+
+p6 <- ggplot(us_df, aes(x = "", y = n, fill = Status)) +
+  geom_col(width = 1, colour = "white", linewidth = 0.8) +
+  coord_polar("y", start = 0) +
+  geom_text(
+    aes(label = label),
+    position = position_stack(vjust = 0.5),
+    size = 4, fontface = "bold",
+    colour = "white", family = "Times New Roman"
+  ) +
+  scale_fill_manual(values = c("Yes" = ps_blue,
+                               "Not Sure" = "grey70",
+                               "No" = wb_red)) +
+  theme_void() +
+  theme(
+    legend.position  = "none",
+    plot.background  = element_rect(fill = "white", colour = NA)
+  )
+
+ggsave("Figure_4_6_Mechanism_Use_Pie.png", p6,
+       width = 6, height = 6, dpi = 400, bg = "white")
+cat("Saved Figure 4.6\n")
+
+# ---------- Figure 4.7: PS Item Means ----------
+ps_item_df <- data.frame(
+  Label = c(
+    "Mistakes are not held against me",
+    "Problems can be raised freely",
+    "Others accept requests for help",
+    "No one undermines my efforts",
+    "It is safe to take risks",
+    "Easy to ask others for help",
+    "My skills and talents are valued"
+  ),
+  M  = sapply(ps_items, function(x) mean(df_clean[[x]], na.rm = TRUE)),
+  SD = sapply(ps_items, function(x) sd(df_clean[[x]],   na.rm = TRUE))
+)
+
+ps_item_df$Label <- factor(ps_item_df$Label, levels = rev(ps_item_df$Label))
+
+p7 <- ggplot(ps_item_df, aes(x = M, y = Label)) +
+  geom_col(fill = ps_blue, width = 0.6) +
+  geom_errorbarh(
+    aes(xmin = M - SD, xmax = M + SD),
+    height = 0.25, colour = "grey40"
+  ) +
+  geom_text(
+    aes(label = round(M, 2)),
+    hjust = -0.5, size = 3.5,
+    family = "Times New Roman", colour = "grey30"
+  ) +
+  geom_vline(xintercept = 3, linetype = "dashed", colour = "grey50") +
+  scale_x_continuous(
+    limits = c(0, 5.5),
+    breaks = c(1,2,3,4,5),
+    labels = c("1\nStrongly\nDisagree",
+               "2",
+               "3\nNeutral",
+               "4",
+               "5\nStrongly\nAgree")
+  ) +
+  labs(x = "Mean Score (1–5)", y = NULL) +
+  dissertation_theme
+
+ggsave("Figure_4_7_PS_Items_Means.png", p7,
+       width = 8, height = 5, dpi = 400, bg = "white")
+cat("Saved Figure 4.7\n")
+
+# ---------- Figure 4.8: WB Intentions by Misconduct ----------
+wb_item_df <- data.frame(
+  Label = c(
+    "Resource Abuse",
+    "Discrimination/Harassment",
+    "Physical Violence/Bullying",
+    "SRC Fund Misuse",
+    "Plagiarism",
+    "Bribery",
+    "Exam Cheating",
+    "Admin Corruption"
+  ),
+  M = c(
+    mean(df_clean$WB8, na.rm = TRUE),
+    mean(df_clean$WB5, na.rm = TRUE),
+    mean(df_clean$WB6, na.rm = TRUE),
+    mean(df_clean$WB4, na.rm = TRUE),
+    mean(df_clean$WB1, na.rm = TRUE),
+    mean(df_clean$WB3, na.rm = TRUE),
+    mean(df_clean$WB2, na.rm = TRUE),
+    mean(df_clean$WB7, na.rm = TRUE)
+  ),
+  SD = c(
+    sd(df_clean$WB8, na.rm = TRUE),
+    sd(df_clean$WB5, na.rm = TRUE),
+    sd(df_clean$WB6, na.rm = TRUE),
+    sd(df_clean$WB4, na.rm = TRUE),
+    sd(df_clean$WB1, na.rm = TRUE),
+    sd(df_clean$WB3, na.rm = TRUE),
+    sd(df_clean$WB2, na.rm = TRUE),
+    sd(df_clean$WB7, na.rm = TRUE)
+  )
+)
+
+wb_item_df$Label  <- factor(wb_item_df$Label, levels = rev(wb_item_df$Label))
+wb_item_df$colour <- ifelse(wb_item_df$M >= 3, wb_red, "#E6A020")
+
+p8 <- ggplot(wb_item_df, aes(x = M, y = Label, fill = colour)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  geom_errorbarh(
+    aes(xmin = M - SD, xmax = M + SD),
+    height = 0.25, colour = "grey40"
+  ) +
+  geom_text(
+    aes(label = round(M, 2)),
+    hjust = -0.5, size = 3.5,
+    family = "Times New Roman", colour = "grey30"
+  ) +
+  geom_vline(xintercept = 3, linetype = "dashed", colour = "grey50") +
+  scale_fill_identity() +
+  scale_x_continuous(
+    limits = c(0, 5.5),
+    breaks = c(1,2,3,4,5),
+    labels = c("1\nVery\nUnlikely",
+               "2",
+               "3\nNeutral",
+               "4",
+               "5\nVery\nLikely")
+  ) +
+  labs(x = "Mean Score (1–5)", y = NULL) +
+  dissertation_theme
+
+ggsave("Figure_4_8_WB_Intentions_by_Misconduct.png", p8,
+       width = 8, height = 5.5, dpi = 400, bg = "white")
+cat("Saved Figure 4.8\n")
+
+# ---------- Figure 4.9: Factors for Reporting ----------
+fac_df <- data.frame(
+  Factor = c(
+    "Stay anonymous",
+    "Protection from retaliation",
+    "Simple private reporting method",
+    "Seeing real action taken",
+    "Peer support"
+  ),
+  n   = c(291, 283, 249, 153, 51),
+  pct = c(74.6, 72.6, 63.8, 39.2, 13.1)
+)
+
+fac_df$Factor <- factor(fac_df$Factor, levels = rev(fac_df$Factor))
+
+p9 <- ggplot(fac_df, aes(x = pct/100, y = Factor)) +
+  geom_col(fill = bar_blue, width = 0.6) +
+  geom_text(
+    aes(label = paste0(n, " (", pct, "%)")),
+    hjust = -0.05, size = 3.5,
+    family = "Times New Roman", colour = "grey30"
+  ) +
+  scale_x_continuous(
+    limits = c(0, 0.85),
+    labels = percent_format(accuracy = 1),
+    breaks = seq(0, 0.75, 0.25)
+  ) +
+  labs(x = "Percentage of Respondents (%)", y = NULL) +
+  dissertation_theme
+
+ggsave("Figure_4_9_Factors_for_Reporting.png", p9,
+       width = 8, height = 4.5, dpi = 400, bg = "white")
+cat("Saved Figure 4.9\n")
+
+# ---------- Figure 4.10: Scatterplot PS vs WB ----------
+r_val <- round(pearson$estimate, 3)
+p_val <- round(pearson$p.value, 3)
+
+p10 <- ggplot(df_clean, aes(x = PS_score, y = WB_score)) +
+  geom_point(colour = ps_blue, alpha = 0.35, size = 1.8) +
+  geom_smooth(
+    method = "lm", se = TRUE,
+    colour = wb_red, fill = "grey80", linewidth = 0.9
+  ) +
+  annotate(
+    "text",
+    x = 4.0, y = 1.25,
+    label = paste0("r = ", r_val, ", p = ", p_val, ", N = ", N),
+    size  = 3.5, family = "Times New Roman", colour = "grey30"
+  ) +
+  scale_x_continuous(limits = c(1, 5), breaks = 1:5) +
+  scale_y_continuous(limits = c(1, 5), breaks = 1:5) +
+  labs(
+    x = "Psychological Safety (mean score)",
+    y = "Whistleblowing Intentions (mean score)"
+  ) +
+  dissertation_theme
+
+ggsave("Figure_4_10_Scatterplot_PS_WB.png", p10,
+       width = 7, height = 6, dpi = 400, bg = "white")
+cat("Saved Figure 4.10\n")
+
+# ---------- Figure 4.11: PS Distribution ----------
+ps_mean_val <- mean(df_clean$PS_score)
+
+p11 <- ggplot(df_clean, aes(x = PS_score)) +
+  geom_histogram(
+    aes(y = after_stat(density)),
+    binwidth = 0.2,
+    fill = ps_blue, colour = "white", alpha = 0.85
+  ) +
+  geom_density(colour = wb_red, linewidth = 1) +
+  geom_vline(
+    xintercept = ps_mean_val,
+    linetype = "dashed", colour = "grey40", linewidth = 0.8
+  ) +
+  annotate(
+    "text",
+    x = ps_mean_val + 0.08, y = 0.55,
+    label = paste0("M = ", round(ps_mean_val, 2)),
+    hjust = 0, size = 3.5,
+    family = "Times New Roman", colour = "grey30"
+  ) +
+  scale_x_continuous(limits = c(1, 5.2), breaks = 1:5) +
+  labs(x = "Psychological Safety (mean score)", y = "Density") +
+  dissertation_theme
+
+ggsave("Figure_4_11_PS_Distribution.png", p11,
+       width = 7, height = 5, dpi = 400, bg = "white")
+cat("Saved Figure 4.11\n")
+
+# ---------- Figure 4.12: WB Distribution ----------
+wb_mean_val <- mean(df_clean$WB_score)
+
+p12 <- ggplot(df_clean, aes(x = WB_score)) +
+  geom_histogram(
+    aes(y = after_stat(density)),
+    binwidth = 0.2,
+    fill = wb_red, colour = "white", alpha = 0.75
+  ) +
+  geom_density(colour = "#8B0000", linewidth = 1) +
+  geom_vline(
+    xintercept = wb_mean_val,
+    linetype = "dashed", colour = "grey40", linewidth = 0.8
+  ) +
+  annotate(
+    "text",
+    x = wb_mean_val + 0.08, y = 0.52,
+    label = paste0("M = ", round(wb_mean_val, 2)),
+    hjust = 0, size = 3.5,
+    family = "Times New Roman", colour = "grey30"
+  ) +
+  scale_x_continuous(limits = c(1, 5.2), breaks = 1:5) +
+  labs(x = "Whistleblowing Intentions (mean score)", y = "Density") +
+  dissertation_theme
+
+ggsave("Figure_4_12_WB_Distribution.png", p12,
+       width = 7, height = 5, dpi = 400, bg = "white")
+cat("Saved Figure 4.12\n")
+
+# ---------- Figure 4.13: Scores by Year of Study (1st–4th only) ----------
+yr_means <- df_clean %>%
+  filter(YEAR %in% 1:4) %>%
+  group_by(Year_label) %>%
+  summarise(
+    PS_M  = mean(PS_score),
+    PS_SE = sd(PS_score)/sqrt(n()),
+    WB_M  = mean(WB_score),
+    WB_SE = sd(WB_score)/sqrt(n()),
+    .groups = "drop"
+  )
+
+yr_long <- yr_means %>%
+  pivot_longer(
+    cols      = c(PS_M, WB_M),
+    names_to  = "Variable",
+    values_to = "Mean"
+  ) %>%
+  mutate(
+    SE = ifelse(
+      Variable == "PS_M",
+      yr_means$PS_SE[match(Year_label, yr_means$Year_label)],
+      yr_means$WB_SE[match(Year_label, yr_means$Year_label)]
+    ),
+    Variable = recode(
+      Variable,
+      PS_M = "Psychological Safety",
+      WB_M = "Whistleblowing Intentions"
+    )
+  )
+
+p13 <- ggplot(yr_long, aes(x = Year_label, y = Mean,
+                           colour = Variable, group = Variable)) +
+  geom_line(aes(linetype = Variable), linewidth = 1) +
+  geom_point(size = 3) +
+  geom_errorbar(aes(ymin = Mean - SE, ymax = Mean + SE), width = 0.15) +
+  geom_hline(yintercept = 3, linetype = "dotted", colour = "grey60") +
+  scale_colour_manual(
+    values = c(
+      "Psychological Safety"        = ps_blue,
+      "Whistleblowing Intentions"   = wb_red
+    )
+  ) +
+  scale_linetype_manual(
+    values = c(
+      "Psychological Safety"      = "dashed",
+      "Whistleblowing Intentions" = "solid"
+    )
+  ) +
+  scale_y_continuous(limits = c(2.0, 4.0), breaks = seq(2.0, 4.0, 0.5)) +
+  labs(x = "Year of Study", y = "Mean Score (1–5)") +
+  dissertation_theme +
+  theme(legend.position = "bottom")
+
+ggsave("Figure_4_13_Scores_by_Year.png", p13,
+       width = 7, height = 5, dpi = 400, bg = "white")
+cat("Saved Figure 4.13\n")
+
+# ---------- Figure 4.14: Correlation Matrix (PS1-7 and WB1-8) ----------
+all_items  <- df_clean[c(ps_items, wb_items)]
+item_labels <- c(paste0("PS", 1:7), paste0("WB", 1:8))
+cormat     <- cor(all_items, use = "pairwise.complete.obs")
+colnames(cormat) <- rownames(cormat) <- item_labels
+
+png("Figure_4_14_Correlation_Matrix.png",
+    width = 10, height = 10, units = "in", res = 400)
+par(bg = "white")
+corrplot(
+  cormat,
+  method      = "color",
+  type        = "upper",
+  order       = "original",
+  col         = colorRampPalette(c("#D62728","white","#1F77B4"))(200),
+  tl.col      = "black",
+  tl.srt      = 45,
+  tl.cex      = 0.9,
+  addCoef.col = "black",
+  number.cex  = 0.65,
+  cl.lim      = c(-1,1),
+  cl.cex      = 0.85,
+  mar         = c(0,0,0.5,0)
+)
+dev.off()
+cat("Saved Figure 4.14\n")
+
+# =============================================================================
+# STEP 11: SUMMARY OUTPUT FOR DISSERTATION WRITE-UP
+# =============================================================================
+
+cat("\n")
+cat("=============================================================\n")
+cat(" UPDATED RESULTS SUMMARY FOR DISSERTATION (N = 390)\n")
+cat("=============================================================\n")
+cat(sprintf("Total analytic sample: N = %d\n", N))
+cat("Gender: Male = 199 (51.0%), Female = 191 (49.0%)\n")
+cat("Age range: 18–21 (38.7%), 22–25 (43.6%), 26–30 (16.4%), 31+ (1.3%)\n")
+cat("Reporting mechanism aware: Yes = 100 (25.6%), No = 232 (59.5%), Not Sure = 58 (14.9%)\n")
+cat("Ever used mechanisms: Yes = 29 (7.4%), No = 285 (73.1%), Not Sure = 76 (19.5%)\n")
+cat("\n")
+cat(sprintf("Cronbach alpha PS: α = %.3f\n", alpha_ps$total$raw_alpha))
+cat(sprintf("Cronbach alpha WB: α = %.3f\n", alpha_wb$total$raw_alpha))
+cat("\n")
+cat(sprintf("PS composite: M = %.2f, SD = %.2f\n",
+            mean(df_clean$PS_score), sd(df_clean$PS_score)))
+cat(sprintf("WB composite: M = %.2f, SD = %.2f\n",
+            mean(df_clean$WB_score), sd(df_clean$WB_score)))
+cat("\n")
+cat(sprintf("Shapiro-Wilk PS: W = %.4f, p = %.4f\n",
+            sw_ps$statistic, sw_ps$p.value))
+cat(sprintf("Shapiro-Wilk WB: W = %.4f, p = %.4f\n",
+            sw_wb$statistic, sw_wb$p.value))
+cat("\n")
+cat(sprintf("Pearson correlation: r(%d) = %.3f, t = %.3f, p = %.4f\n",
+            df_n, r, t_s, p))
+cat(sprintf(" 95%% CI [%.3f, %.3f]\n", ci[1], ci[2]))
+cat(sprintf("Spearman robustness check: rs = %.3f, p = %.4f\n", rs, ps2))
+cat("\n")
+cat(sprintf("Gender diff (PS): t(%.0f) = %.3f, p = %.3f → %s\n",
+            t_ps$parameter, t_ps$statistic, t_ps$p.value,
+            ifelse(t_ps$p.value < .05,"Significant","Non-significant")))
+cat(sprintf("Gender diff (WB): t(%.0f) = %.3f, p = %.3f → %s\n",
+            t_wb$parameter, t_wb$statistic, t_wb$p.value,
+            ifelse(t_wb$p.value < .05,"Significant","Non-significant")))
+cat(sprintf("Year ANOVA (PS): F(3,364) = %.3f, p = %.3f → %s\n",
+            summary(aov_ps)[[1]][["F value"]][1],
+            summary(aov_ps)[[1]][["Pr(>F)"]][1],
+            ifelse(summary(aov_ps)[[1]][["Pr(>F)"]][1] < .05,
+              
+                    "Significant","Non-significant")))
+cat(sprintf("Year ANOVA (WB): F(3,364) = %.3f, p = %.3f → %s\n",
+            summary(aov_wb)[[1]][["F value"]][1],
+            summary(aov_wb)[[1]][["Pr(>F)"]][1],
+            ifelse(summary(aov_wb)[[1]][["Pr(>F)"]][1] < .05,
+                   "Significant","Non-significant")))
+cat("\n")
+cat("All 14 figures have been saved as PNG files in the working directory.\n")
+cat("Use them directly in Chapter 4 and list this script in the appendices.\n")
+cat("=============================================================\n")
